@@ -50,6 +50,9 @@ private:
         bool is_external_seeking = false;
         real_t weight = 0.0;
         real_t blend_spring_speed = 0.0;
+        // Time past the loop end that a looping clip deferred to the next frame (see
+        // _process_animation_node()).
+        double loop_carry = 0.0;
     };
 
     std::deque<AnimationInfo> _prev_animation_queue;

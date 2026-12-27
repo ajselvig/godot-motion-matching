@@ -27,8 +27,14 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
     if (library.is_empty()) {
         return default_result;
     }
-    const double time = p_playback_info[0];
-    const double delta_time = p_playback_info[1];
+    double time = p_playback_info[0];
+    double delta_time = p_playback_info[1];
+    if (_current_animation_info.loop_carry > 0.0) {
+        // Play the part of the last frame that went past the loop end, from the loop start.
+        time += _current_animation_info.loop_carry;
+        delta_time += _current_animation_info.loop_carry;
+        _current_animation_info.loop_carry = 0.0;
+    }
     _current_animation_info.time = time;
     _current_animation_info.delta = delta_time;
     _current_animation_info.seeked = p_playback_info[4] > 0.5;
@@ -37,13 +43,16 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
     // Otherwise every cycle ends in a cross-fade of the clip with itself.
     // The mixer can't wrap root motion for extension nodes (see _blend_info()), so a looping clip
     // that would wrap during this frame first plays up to just before its end, and wraps on the
-    // next frame. That keeps the end of the cycle's root motion. Sampling exactly at the end would
-    // read the first frame of a looping clip, hence the small margin.
+    // next frame, which also plays the time this frame went past the end (loop_carry). That keeps
+    // all of the cycle's root motion; dropping the carry loses up to a frame of movement, a
+    // visible hitch. Sampling exactly at the end would read the first frame of a looping clip,
+    // hence the small margin.
     constexpr double LOOP_END_MARGIN = 1e-4;
     const double loop_end = _current_animation_info.length - LOOP_END_MARGIN;
     const double prev_time = time - delta_time;
     if (_current_animation_info.loop && loop_end > 0.0 && delta_time > 0.0 &&
         time > loop_end && prev_time < loop_end && prev_time >= 0.0) {
+        _current_animation_info.loop_carry = time - loop_end;
         _current_animation_info.time = loop_end;
         _current_animation_info.delta = loop_end - prev_time;
     } else {
@@ -128,6 +137,7 @@ void MMAnimationNode::_start_transition(const StringName p_animation, float p_ti
     _current_animation_info.length = anim->get_length();
     _current_animation_info.loop = anim->get_loop_mode() == Animation::LOOP_LINEAR;
     _current_animation_info.time = p_time;
+    _current_animation_info.loop_carry = 0.0;
     _current_animation_info.weight = blending_enabled ? 0.f : 1.f;
 }
 
