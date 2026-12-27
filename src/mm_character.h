@@ -76,6 +76,9 @@ public:
 
     // Movement
     GETSET(float, halflife, 0.5f);
+    // Time for the predicted facing to close half the gap to the direction of travel (or to
+    // strafe_facing). 0 turns instantly, which predicts turns no animation can follow.
+    GETSET(float, facing_halflife, 0.f);
     GETSET(bool, is_strafing, false);
     GETSET(float, strafe_facing, 0.f);
     GETSET(Vector3, target_velocity);
@@ -90,6 +93,9 @@ public:
 
 protected:
     static constexpr size_t HISTORY_BUFFER_SIZE{100}; // Around 1.6s
+    // Ground speed below which the character counts as standing still: it then keeps its facing
+    // instead of taking it from a near-zero velocity.
+    static constexpr float MOVING_SPEED_THRESHOLD{0.1f};
     static void _bind_methods();
 
 public:
@@ -101,6 +107,10 @@ private:
     // Trajectory
     Vector3 _update_trajectory(float p_delta_t);
     MMTrajectoryPoint _get_current_trajectory_point() const;
+    // Where the animated character faces now (the skeleton's yaw), or the body's without one.
+    float _get_character_facing() const;
+    // Facing the character should turn towards at p_velocity; p_current when standing still.
+    float _get_desired_facing(const Vector3& p_velocity, float p_current) const;
     void _generate_trajectory(float delta_time);
     void _update_history(double delta_t);
     void _move_with_collisions(MMTrajectoryPoint& point, float delta_t);

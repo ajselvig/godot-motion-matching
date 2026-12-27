@@ -37,6 +37,9 @@
 		<member name="emit_result_signal" type="bool" setter="set_emit_result_signal" getter="get_emit_result_signal" default="false">
 			When enabled, the [signal on_query_result] signal will be emitted when a query is made. This signal will contain the result of the query. May increase performance overhead.
 		</member>
+		<member name="facing_halflife" type="float" setter="set_facing_halflife" getter="get_facing_halflife" default="0.0">
+			Time for the predicted facing to close half the gap between where the character faces now and its direction of travel (or [member strafe_facing]). Higher values predict slower, wider turns. With [code]0[/code] the trajectory faces the new direction instantly, which turn animations can't match. While standing still, the facing is kept.
+		</member>
 		<member name="halflife" type="float" setter="set_halflife" getter="get_halflife" default="0.5">
 			Describes the time it takes for the character's current velocity to reach its target velocity. Higher values will make the character's movement (and trajectory) smoother, but also less responsive.
 		</member>

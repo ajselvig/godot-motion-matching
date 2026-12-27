@@ -1,6 +1,7 @@
 #include "mm_character.h"
 
 #include "math/spring.hpp"
+#include "math/transforms.h"
 #include "mm_animation_library.h"
 #include "mm_animation_node.h"
 
@@ -32,13 +33,9 @@ void MMCharacter::_update_character(float delta_t) {
     Vector3 new_velocity = _update_trajectory(delta_t);
     set_velocity(new_velocity);
 
-    // Rotate the character to face the direction of velocity
-    if (!is_strafing) {
-        Vector3 direction = new_velocity.normalized();
-        set_rotation(Vector3(0.0f, Math::atan2(direction.x, direction.z), 0.0f));
-    } else {
-        set_rotation(Vector3(0.0f, strafe_facing, 0.0f));
-    }
+    // Face the direction of travel (or strafe_facing). Standing still keeps the current facing:
+    // the direction of a zero velocity is meaningless.
+    set_rotation(Vector3(0.0f, _get_desired_facing(new_velocity, get_rotation().y), 0.0f));
     move_and_slide();
 }
 
@@ -78,13 +75,30 @@ MMTrajectoryPoint MMCharacter::_get_current_trajectory_point() const {
     point.collision_state.floor_normal = get_floor_normal();
     point.collision_state.wall_normal = get_wall_normal();
 
-    if (get_velocity().length_squared() > SMALL_NUMBER && !is_strafing) {
-        Vector3 direction = get_velocity().normalized();
-        point.facing_angle = Math::atan2(direction.x, direction.z);
-    } else {
-        point.facing_angle = strafe_facing;
-    }
+    // The actual facing: animations are baked with their root bone's real facing, so both the
+    // history and the start of the predicted trajectory must describe where the character faces,
+    // not where the controller wants it to face.
+    point.facing_angle = _get_character_facing();
     return point;
+}
+
+float MMCharacter::_get_character_facing() const {
+    if (skeleton) {
+        return skeleton->get_global_rotation().y;
+    }
+    return get_global_rotation().y;
+}
+
+float MMCharacter::_get_desired_facing(const Vector3& p_velocity, float p_current) const {
+    if (is_strafing) {
+        return strafe_facing;
+    }
+    const Vector3 up = get_up_direction();
+    const Vector3 ground_velocity = p_velocity - p_velocity.dot(up) * up;
+    if (ground_velocity.length() < MOVING_SPEED_THRESHOLD) {
+        return p_current;
+    }
+    return Math::atan2(ground_velocity.x, ground_velocity.z);
 }
 
 void MMCharacter::_generate_trajectory(float delta_time) {
@@ -93,6 +107,9 @@ void MMCharacter::_generate_trajectory(float delta_time) {
     MMTrajectoryPoint point = _get_current_trajectory_point();
 
     Vector3 spring_acceleration = _spring_acceleration;
+    // Predicted facing turns from the current facing towards the travel direction over
+    // facing_halflife, like a character turning, instead of jumping there at the first point.
+    float facing = point.facing_angle;
 
     // The first point represents the player's current position, and is not considered part
     // of the trajectory for motion matching
@@ -109,12 +126,8 @@ void MMCharacter::_generate_trajectory(float delta_time) {
         spring_acceleration = result[1];
 
         // Update facing
-        if (point.velocity.length_squared() > SMALL_NUMBER && !is_strafing) {
-            Vector3 direction = point.velocity.normalized();
-            point.facing_angle = Math::atan2(direction.x, direction.z);
-        } else {
-            point.facing_angle = strafe_facing;
-        }
+        facing = damp_angle(facing, _get_desired_facing(point.velocity, facing), facing_halflife, delta_t);
+        point.facing_angle = facing;
 
         if (check_environment) {
             // Update point with environment
@@ -362,6 +375,7 @@ void MMCharacter::_bind_methods() {
 
     ADD_GROUP("Movement", "");
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::FLOAT, halflife, PROPERTY_HINT_RANGE, "0.0,1.0,0.01,or_greater");
+    BINDER_PROPERTY_PARAMS(MMCharacter, Variant::FLOAT, facing_halflife, PROPERTY_HINT_RANGE, "0.0,1.0,0.01,or_greater");
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::BOOL, is_strafing);
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::FLOAT, strafe_facing, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE);
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::VECTOR3, target_velocity, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE);
