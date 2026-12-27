@@ -14,11 +14,13 @@ void MMAnimationLibrary::bake_data(const MMCharacter* p_character, const Animati
     db_time_index.clear();
     db_pose_offset.clear();
 
+    // Set up every feature before counting dimensions: setup_skeleton() can change them (the
+    // trajectory feature copies its point counts from the character).
     int32_t dim_count = 0;
     for (auto i = 0; i < features.size(); ++i) {
         MMFeature* f = Object::cast_to<MMFeature>(features[i]);
-        dim_count += f->get_dimension_count();
         f->setup_skeleton(p_character, p_player, p_skeleton);
+        dim_count += f->get_dimension_count();
     }
 
     TypedArray<StringName> animation_list = get_animation_list();
@@ -107,6 +109,13 @@ void MMAnimationLibrary::bake_data(const MMCharacter* p_character, const Animati
 
     _kd_tree = std::make_unique<KDTree>(motion_data.ptr(), dim_count, ((int32_t)motion_data.size()) / dim_count);
     node_indices = PackedInt32Array(_kd_tree->get_node_indices());
+}
+
+void MMAnimationLibrary::bake(MMCharacter* p_character) {
+    ERR_FAIL_NULL_MSG(p_character, "bake() needs an MMCharacter.");
+    ERR_FAIL_NULL_MSG(p_character->get_skeleton(), "The MMCharacter has no skeleton set.");
+    ERR_FAIL_NULL_MSG(p_character->get_animation_mixer(), "The MMCharacter has no animation_tree set.");
+    bake_data(p_character, p_character->get_animation_mixer(), p_character->get_skeleton());
 }
 
 MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input) {
@@ -352,6 +361,8 @@ MMQueryOutput MMAnimationLibrary::_search_kd_tree(const PackedFloat32Array& p_qu
 }
 
 void MMAnimationLibrary::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("bake", "character"), &MMAnimationLibrary::bake);
+    ClassDB::bind_method(D_METHOD("needs_baking"), &MMAnimationLibrary::needs_baking);
     BINDER_PROPERTY_PARAMS(MMAnimationLibrary, Variant::ARRAY, features, PROPERTY_HINT_TYPE_STRING, UtilityFunctions::str(Variant::OBJECT) + '/' + UtilityFunctions::str(Variant::BASIS) + ":MMFeature");
     BINDER_PROPERTY_PARAMS(MMAnimationLibrary, Variant::FLOAT, sampling_rate);
     BINDER_PROPERTY_PARAMS(MMAnimationLibrary, Variant::BOOL, include_cost_results);

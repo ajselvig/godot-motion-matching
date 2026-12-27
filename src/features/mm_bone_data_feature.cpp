@@ -98,7 +98,9 @@ BoneState MMBoneDataFeature::_sample_bone_state(Ref<Animation> p_animation, doub
         int32_t scl_track = p_animation->find_track(bone_path, Animation::TrackType::TYPE_SCALE_3D);
 
         if (pos_track != -1) {
-            bone_transform.origin = p_animation->position_track_interpolate(pos_track, p_time);
+            // AnimationMixer scales bone position tracks by motion_scale at runtime, and the
+            // runtime query reads those scaled poses, so bake them the same way.
+            bone_transform.origin = p_animation->position_track_interpolate(pos_track, p_time) * _skeleton->get_motion_scale();
         }
 
         if (rot_track != -1) {

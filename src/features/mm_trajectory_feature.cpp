@@ -27,6 +27,7 @@ void MMTrajectoryFeature::setup_skeleton(const MMCharacter* p_character, const A
     _root_bone = p_skeleton->find_bone(root_bone_name);
 
     _root_bone_path = String(skel_path) + ":" + String(root_bone_name);
+    _motion_scale = p_skeleton->get_motion_scale();
 
     past_delta_time = p_character->history_delta_time;
     future_delta_time = p_character->trajectory_delta_time;
@@ -105,7 +106,7 @@ PackedFloat32Array MMTrajectoryFeature::bake_animation_pose(Ref<Animation> p_ani
         Vector3 position;
         Quaternion rotation;
         if (_root_position_track != -1) {
-            position = current_rotation.xform_inv(sample.origin - current_pos);
+            position = current_rotation.xform_inv(sample.origin - current_pos) * _motion_scale;
         }
 
         if (_root_rotation_track != -1) {

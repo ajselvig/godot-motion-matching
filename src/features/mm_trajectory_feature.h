@@ -58,6 +58,10 @@ private:
     NodePath _root_bone_path;
     int _root_position_track{-1};
     int _root_rotation_track{-1};
+    // Skeleton3D::motion_scale of the baking skeleton. Root motion read straight from position
+    // tracks is in the animation's (possibly normalized) units; AnimationMixer multiplies it by
+    // motion_scale at runtime, so baked trajectories must be scaled the same way.
+    float _motion_scale{1.0f};
 };
 
 #endif // MM_TRAJECTORY_FEATURE_H

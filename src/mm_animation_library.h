@@ -23,6 +23,9 @@ class MMAnimationLibrary : public AnimationLibrary {
 
 public:
     void bake_data(const MMCharacter* p_character, const AnimationMixer* p_player, const Skeleton3D* p_skeleton);
+    // Script-facing bake: same as the editor's Bake button, using the character's skeleton and
+    // AnimationTree. Does not save the library.
+    void bake(MMCharacter* p_character);
     MMQueryOutput query(const MMQueryInput& p_query_input);
     int64_t get_dim_count() const;
     // Length of the part of p_animation that goes into the database (see end_margin).
