@@ -67,6 +67,14 @@ public:
 
     AnimationMixer* get_animation_mixer() const;
 
+    // True while the character steers (see steering_angle).
+    bool is_steering() const {
+        return _is_steering;
+    }
+    // The facing the synchronizer should turn the character towards: while steering, where the
+    // target velocity (or strafe_facing) points; otherwise the body's facing.
+    float get_correction_facing() const;
+
     // Trajectory
     GETSET(float, trajectory_delta_time, 0.5f);
     GETSET(float, history_delta_time, 0.5f);
@@ -83,9 +91,16 @@ public:
     GETSET(float, strafe_facing, 0.f);
     GETSET(Vector3, target_velocity);
     // Animations the search must not pick, as name patterns with * and ? (such as "Sprint_*").
-    // Controllers set this to restrict the gait, for example to keep sprint clips for a sprint
-    // input. The animation being played is left as soon as it is excluded.
+    // A pattern starting with ! excludes the animations it does not match ("!Run_Loop_*" leaves
+    // only the run loops). Controllers set this to restrict the gait, for example to keep sprint
+    // clips for a sprint input. The animation being played is left as soon as it is excluded.
     GETSET(PackedStringArray, excluded_animations);
+    // Turns smaller than this (degrees, between where the character faces and where it should
+    // face) are steered instead of animated: the search is asked for the current motion carried
+    // on straight ahead, which keeps it on straight clips, and the synchronizer's rotation
+    // correction turns the character. Without arc clips in the database, slight turns otherwise
+    // keep picking sharp turn clips. 0 disables it.
+    GETSET(float, steering_angle, 0.f);
 
     // Motion Matching
     GETSET(Skeleton3D*, skeleton);
@@ -116,7 +131,14 @@ private:
     // Facing the character should turn towards at p_velocity; p_current when standing still.
     float _get_desired_facing(const Vector3& p_velocity, float p_current) const;
     void _generate_trajectory(float delta_time);
+    // Predicts r_trajectory from the current state, with the current velocity turned by
+    // p_velocity_turn and the target (velocity and facing) by p_target_turn, in radians.
+    void _predict_trajectory(std::vector<MMTrajectoryPoint>& r_trajectory, float p_velocity_turn, float p_target_turn);
+    // Facing the target velocity (or strafe_facing) asks for; false when it asks for none.
+    bool _get_target_facing(float& r_facing) const;
+    void _update_steering();
     void _update_history(double delta_t);
+    void _push_history_point();
     void _move_with_collisions(MMTrajectoryPoint& point, float delta_t);
     void _fill_collision_state(const Ref<PhysicsTestMotionResult3D> collision_result, MMCollisionState& state);
     void _fall_to_floor(MMTrajectoryPoint& point, float delta_t);
@@ -143,6 +165,14 @@ private:
     // Trajectory
     std::vector<MMTrajectoryPoint> _trajectory;
     std::vector<MMTrajectoryPoint> _trajectory_history;
+    std::vector<MMTrajectoryPoint> _steered_trajectory;
+    // Rotation the synchronizer has applied in total (radians, wrapped), and where the character
+    // would be without it, for the history (see _push_history_point()).
+    float _correction_yaw{0.f};
+    Vector3 _uncorrected_position;
+    Vector3 _last_history_position;
+    bool _is_steering{false};
+    float _steering_turn{0.f};
     CircularBuffer<MMTrajectoryPoint> _history_buffer{HISTORY_BUFFER_SIZE};
 
     // Skeleton State

@@ -38,7 +38,7 @@ void MMMixSynchronizer::_correct_rotation(MMCharacter* p_controller, Node3D* p_c
     }
 
     const float current = p_character->get_global_rotation().y;
-    const float target = p_controller->get_global_rotation().y;
+    const float target = p_controller->get_correction_facing();
     const float error = UtilityFunctions::wrapf(target - current, -Math_PI, Math_PI);
     if (Math::abs(error) > Math::deg_to_rad(rotation_correction_max_angle)) {
         return;

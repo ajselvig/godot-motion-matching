@@ -201,15 +201,25 @@ const std::vector<uint8_t>& MMAnimationLibrary::_get_exclusion_mask(const Packed
     }
     _mask_patterns = p_patterns;
     const TypedArray<StringName> animation_list = get_animation_list();
+    // "!pattern" excludes the animations it doesn't match: with any of them, an animation must
+    // match one of them to stay.
+    bool has_kept = false;
+    for (const String& pattern : p_patterns) {
+        has_kept = has_kept || pattern.begins_with("!");
+    }
     std::vector<uint8_t> excluded_animation(animation_list.size(), 0);
     for (int64_t anim_index = 0; anim_index < animation_list.size(); anim_index++) {
         const String name = animation_list[anim_index];
+        bool excluded = false;
+        bool kept = !has_kept;
         for (const String& pattern : p_patterns) {
-            if (name.match(pattern)) {
-                excluded_animation[anim_index] = 1;
-                break;
+            if (pattern.begins_with("!")) {
+                kept = kept || name.match(pattern.substr(1));
+            } else {
+                excluded = excluded || name.match(pattern);
             }
         }
+        excluded_animation[anim_index] = excluded || !kept ? 1 : 0;
     }
     _mask.assign(pose_count, 0);
     for (size_t pose = 0; pose < pose_count; pose++) {

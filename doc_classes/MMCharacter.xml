@@ -25,6 +25,13 @@
 			<return type="Dictionary[]" />
 			<description>
 				Returns an array of dictionaries describing the character's past trajectory. Each dictionary contains the [code]position[/code], [code]velocity[/code], [code]facing[/code] and [code]on_floor[/code] at given past point.
+				The history leaves out the rotation the [member synchronizer] applied on top of the animations (rotation correction and steering): it describes the motion the animations played, like the history baked from them. A character steered along a curve while it plays a straight clip has a straight history.
+			</description>
+		</method>
+		<method name="is_steering" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the character steers through a slight turn instead of animating it. See [member steering_angle].
 			</description>
 		</method>
 	</methods>
@@ -39,7 +46,7 @@
 			When enabled, the [signal on_query_result] signal will be emitted when a query is made. This signal will contain the result of the query. May increase performance overhead.
 		</member>
 		<member name="excluded_animations" type="PackedStringArray" setter="set_excluded_animations" getter="get_excluded_animations" default="PackedStringArray()">
-			Animations the search must not pick, as name patterns with [code]*[/code] and [code]?[/code] matched against the names in the library (such as [code]"Sprint_*"[/code]). Controllers can set it every frame to restrict the search to the requested gait, for example to play sprint clips only while a sprint input is held. When the animation being played becomes excluded, the next query leaves it.
+			Animations the search must not pick, as name patterns with [code]*[/code] and [code]?[/code] matched against the names in the library (such as [code]"Sprint_*"[/code]). A pattern starting with [code]![/code] excludes every animation it does not match: [code]"!Run_Loop_*"[/code] leaves only the run loops. Controllers can set it every frame to restrict the search to the requested gait, for example to play sprint clips only while a sprint input is held. When the animation being played becomes excluded, the next query leaves it.
 		</member>
 		<member name="facing_halflife" type="float" setter="set_facing_halflife" getter="get_facing_halflife" default="0.0">
 			Time for the predicted facing to close half the gap between where the character faces now and its direction of travel (or [member strafe_facing]). Higher values predict slower, wider turns. With [code]0[/code] the trajectory faces the new direction instantly, which turn animations can't match. While standing still, the facing is kept.
@@ -59,6 +66,9 @@
 		</member>
 		<member name="skeleton" type="Skeleton3D" setter="set_skeleton" getter="get_skeleton">
 			The [Skeleton3D] that will be used to animate the character.
+		</member>
+		<member name="steering_angle" type="float" setter="set_steering_angle" getter="get_steering_angle" default="0.0">
+			Turns smaller than this many degrees, between where the character faces and where [member target_velocity] (or [member strafe_facing] while strafing) asks it to face, are steered instead of animated. While it moves, the search is asked for the current motion carried on straight ahead, which keeps it on straight clips, and the synchronizer's rotation correction turns the character (see [member MMMixSynchronizer.rotation_correction_halflife], whose [member MMMixSynchronizer.rotation_correction_max_angle] should be at least this angle). Without gently curving clips in the database, slight turns otherwise keep picking the sharp turn clips. Larger turns, starts and stops are left to the animations. [code]0[/code] disables steering.
 		</member>
 		<member name="strafe_facing" type="float" setter="set_strafe_facing" getter="get_strafe_facing" default="0.0">
 			When [member is_strafing] is enabled, this value will be used as the facing direction on every trajectory point. When implementing strafing movement, this value is typically set to to the camera's facing direction.

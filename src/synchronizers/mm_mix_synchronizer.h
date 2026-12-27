@@ -11,7 +11,7 @@ public:
 
     GETSET(float, root_motion_amount, 1.0f)
     // Turns the character towards the controller's facing (direction of travel, or
-    // strafe_facing), closing half the gap every rotation_correction_halflife seconds. Root
+    // strafe_facing; while steering, MMCharacter::get_correction_facing()), closing half the gap every rotation_correction_halflife seconds. Root
     // motion alone can leave a small heading error that no animation in the database corrects.
     // Only while moving: standing turns are left to the animations. 0 disables it.
     GETSET(float, rotation_correction_halflife, 0.0f)

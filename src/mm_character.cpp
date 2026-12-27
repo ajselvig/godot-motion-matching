@@ -39,6 +39,55 @@ void MMCharacter::_update_character(float delta_t) {
     // basis and lets rounding error build up.
     set_basis(Basis(Vector3(0.0f, 1.0f, 0.0f), _get_desired_facing(new_velocity, get_rotation().y)));
     move_and_slide();
+    _update_steering();
+}
+
+bool MMCharacter::_get_target_facing(float& r_facing) const {
+    if (is_strafing) {
+        r_facing = strafe_facing;
+        return true;
+    }
+    const Vector3 up = get_up_direction();
+    const Vector3 ground_target = target_velocity - target_velocity.dot(up) * up;
+    if (ground_target.length() < MOVING_SPEED_THRESHOLD) {
+        return false;
+    }
+    r_facing = Math::atan2(ground_target.x, ground_target.z);
+    return true;
+}
+
+void MMCharacter::_update_steering() {
+    _is_steering = false;
+    if (steering_angle <= 0.f) {
+        return;
+    }
+    // Only while moving and asked to keep moving: starts, stops and turns on the spot are left
+    // to the animations.
+    const Vector3 up = get_up_direction();
+    const Vector3 velocity = get_velocity();
+    const Vector3 ground_target = target_velocity - target_velocity.dot(up) * up;
+    if ((velocity - velocity.dot(up) * up).length() < MOVING_SPEED_THRESHOLD ||
+        ground_target.length() < MOVING_SPEED_THRESHOLD) {
+        return;
+    }
+    float target_facing;
+    if (!_get_target_facing(target_facing)) {
+        return;
+    }
+    const float turn = UtilityFunctions::wrapf(target_facing - _get_character_facing(), -Math_PI, Math_PI);
+    if (Math::abs(turn) > Math::deg_to_rad(steering_angle)) {
+        return;
+    }
+    _is_steering = true;
+    _steering_turn = turn;
+}
+
+float MMCharacter::get_correction_facing() const {
+    float facing;
+    if (_is_steering && _get_target_facing(facing)) {
+        return facing;
+    }
+    return get_global_rotation().y;
 }
 
 Vector3 MMCharacter::_update_trajectory(float delta_t) {
@@ -104,11 +153,25 @@ float MMCharacter::_get_desired_facing(const Vector3& p_velocity, float p_curren
 }
 
 void MMCharacter::_generate_trajectory(float delta_time) {
+    _predict_trajectory(_trajectory, 0.f, 0.f);
+}
+
+void MMCharacter::_predict_trajectory(std::vector<MMTrajectoryPoint>& r_trajectory, float p_velocity_turn, float p_target_turn) {
     const float delta_t = trajectory_delta_time;
+    r_trajectory.resize(trajectory_point_count + 1);
 
     MMTrajectoryPoint point = _get_current_trajectory_point();
+    const Vector3 up = get_up_direction();
+    point.velocity = point.velocity.rotated(up, p_velocity_turn);
+    const Vector3 target = p_target_turn == 0.f ? target_velocity : target_velocity.rotated(up, p_target_turn);
 
     Vector3 spring_acceleration = _spring_acceleration;
+    if (p_velocity_turn != 0.f) {
+        // Keep speeding up or slowing down, but not the turning the acceleration also carries.
+        const Vector3 ground_velocity = point.velocity - point.velocity.dot(up) * up;
+        const Vector3 direction = ground_velocity.length() > CMP_EPSILON ? ground_velocity.normalized() : Vector3();
+        spring_acceleration = direction * spring_acceleration.rotated(up, p_velocity_turn).dot(direction);
+    }
     // Predicted facing turns from the current facing towards the travel direction over
     // facing_halflife, like a character turning, instead of jumping there at the first point.
     float facing = point.facing_angle;
@@ -116,19 +179,20 @@ void MMCharacter::_generate_trajectory(float delta_time) {
     // The first point represents the player's current position, and is not considered part
     // of the trajectory for motion matching
     for (size_t i = 0; i < trajectory_point_count + 1; i++) {
-        _trajectory[i] = point;
+        r_trajectory[i] = point;
 
         Vector3 current_up_direction = get("up_direction");
 
         // Update velocity
         const Vector3 up_velocity = point.velocity.dot(current_up_direction) * current_up_direction;
         Vector3 ground_velocity = point.velocity - up_velocity;
-        Array result = Spring::simple_spring_damper_exact(ground_velocity, spring_acceleration, target_velocity, halflife, delta_t);
+        Array result = Spring::simple_spring_damper_exact(ground_velocity, spring_acceleration, target, halflife, delta_t);
         point.velocity = (Vector3)result[0] + up_velocity;
         spring_acceleration = result[1];
 
         // Update facing
-        facing = damp_angle(facing, _get_desired_facing(point.velocity, facing), facing_halflife, delta_t);
+        const float desired_facing = is_strafing ? strafe_facing + p_target_turn : _get_desired_facing(point.velocity, facing);
+        facing = damp_angle(facing, desired_facing, facing_halflife, delta_t);
         point.facing_angle = facing;
 
         if (check_environment) {
@@ -145,9 +209,16 @@ void MMCharacter::_update_history(double delta_t) {
     if (!_history_buffer.is_empty()) {
         float time_in_past = 0.f;
         uint32_t current_index = 0;
+        const Vector3 up = get_up_direction();
         for (int i = _history_buffer.size() - 1; i >= 0; --i) {
             if (time_in_past >= history_delta_time) {
-                _trajectory_history[current_index] = _history_buffer[i];
+                // Back from the buffer's frame without rotation correction (see
+                // _push_history_point()), around the newest point in the buffer.
+                MMTrajectoryPoint point = _history_buffer[i];
+                point.position = _last_history_position + (point.position - _uncorrected_position).rotated(up, _correction_yaw);
+                point.velocity = point.velocity.rotated(up, _correction_yaw);
+                point.facing_angle += _correction_yaw;
+                _trajectory_history[current_index] = point;
                 time_in_past = 0.f;
                 current_index++;
             }
@@ -160,7 +231,22 @@ void MMCharacter::_update_history(double delta_t) {
         }
     }
 
-    _history_buffer.push(_get_current_trajectory_point());
+    _push_history_point();
+}
+
+void MMCharacter::_push_history_point() {
+    // The history is kept without the synchronizer's rotation correction (or steering): it
+    // describes the motion the animations played, as the history baked from them does. Each
+    // frame's movement is turned back by the correction applied so far, so a character steered
+    // along a curve while it plays a straight clip remembers a straight path.
+    MMTrajectoryPoint point = _get_current_trajectory_point();
+    const Vector3 up = get_up_direction();
+    _uncorrected_position += (point.position - _last_history_position).rotated(up, -_correction_yaw);
+    _last_history_position = point.position;
+    point.position = _uncorrected_position;
+    point.velocity = point.velocity.rotated(up, -_correction_yaw);
+    point.facing_angle -= _correction_yaw;
+    _history_buffer.push(point);
 }
 
 void MMCharacter::_move_with_collisions(MMTrajectoryPoint& point, float delta_t) {
@@ -267,7 +353,16 @@ void MMCharacter::_fall_to_floor(MMTrajectoryPoint& point, float delta_t) {
 
 void MMCharacter::_fill_query_input(MMQueryInput& input) {
     input.controller_velocity = get_velocity();
-    input.trajectory = get_trajectory();
+    if (_is_steering) {
+        // The motion carried on straight ahead: the velocity and the target turned so that the
+        // target points where the character faces (see steering_angle).
+        const float velocity_turn = UtilityFunctions::wrapf(
+            _get_character_facing() - _get_desired_facing(get_velocity(), get_global_rotation().y), -Math_PI, Math_PI);
+        _predict_trajectory(_steered_trajectory, is_strafing ? -_steering_turn : velocity_turn, -_steering_turn);
+        input.trajectory = _steered_trajectory;
+    } else {
+        input.trajectory = get_trajectory();
+    }
     input.trajectory_history = get_trajectory_history();
     input.controller_transform = get_global_transform();
     input.character_transform = skeleton->get_global_transform();
@@ -317,7 +412,11 @@ void MMCharacter::_update_synchronizer(double delta_t) {
         return;
     }
 
+    const float facing_before = _get_character_facing();
     synchronizer->sync(this, skeleton, delta_t);
+    // Rotation that didn't come from the animations; the history leaves it out.
+    _correction_yaw = UtilityFunctions::wrapf(
+        _correction_yaw + UtilityFunctions::wrapf(_get_character_facing() - facing_before, -Math_PI, Math_PI), -Math_PI, Math_PI);
 }
 
 void MMCharacter::_fill_current_skeleton_state(SkeletonState& p_state) const {
@@ -396,6 +495,8 @@ void MMCharacter::_bind_methods() {
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::FLOAT, strafe_facing, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE);
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::VECTOR3, target_velocity, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE);
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::PACKED_STRING_ARRAY, excluded_animations);
+    BINDER_PROPERTY_PARAMS(MMCharacter, Variant::FLOAT, steering_angle, PROPERTY_HINT_RANGE, "0.0,90.0,1.0,suffix:°");
+    ClassDB::bind_method(D_METHOD("is_steering"), &MMCharacter::is_steering);
 
     ADD_GROUP("Trajectory", "");
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::BOOL, check_environment);
@@ -437,8 +538,11 @@ void MMCharacter::_notification(int p_what) {
             return;
         }
 
+        _last_history_position = get_global_position();
+        _uncorrected_position = _last_history_position;
+        _correction_yaw = 0.f;
         while (!_history_buffer.is_full()) {
-            _history_buffer.push(_get_current_trajectory_point());
+            _push_history_point();
         }
 
         _trajectory.resize(trajectory_point_count + 1);
