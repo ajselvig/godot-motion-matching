@@ -17,6 +17,9 @@ public:
     GETSET(real_t, transition_halflife, 0.1f)
     GETSET(float, velocity_change_threshold, 50.0f)
     GETSET(float, facing_change_threshold, 0.5f)
+    // How much cheaper (in query cost) another pose must be before the node leaves the clip it is
+    // playing. 0 always jumps to the best pose.
+    GETSET(float, switch_cost_threshold, 0.0f)
 
     bool blending_enabled{true};
     bool get_blending_enabled() const;

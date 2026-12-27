@@ -118,7 +118,7 @@ void MMAnimationLibrary::bake(MMCharacter* p_character) {
     bake_data(p_character, p_character->get_animation_mixer(), p_character->get_skeleton());
 }
 
-MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input) {
+MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input, int32_t p_current_pose_index, float p_switch_threshold) {
     PackedFloat32Array query_vector = PackedFloat32Array();
     for (int64_t feature_index = 0; feature_index < features.size(); feature_index++) {
         const MMFeature* feature = Object::cast_to<MMFeature>(features[feature_index]);
@@ -132,7 +132,46 @@ MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input) {
 
     MMQueryOutput result;
     result = _search_kd_tree(query_vector);
+
+    const int32_t pose_count = query_vector.is_empty() ? 0 : motion_data.size() / query_vector.size();
+    if (p_current_pose_index >= 0 && p_current_pose_index < pose_count && p_current_pose_index != result.matched_pose_index) {
+        // Prefer continuing what is playing: switching costs a cross-fade, and near-ties make the
+        // search flicker between clips several times per second.
+        const float best_cost = _compute_feature_costs(result.matched_pose_index, query_vector, nullptr);
+        const float current_cost = _compute_feature_costs(p_current_pose_index, query_vector, nullptr);
+        if (current_cost - best_cost < p_switch_threshold) {
+            result.is_current_pose = true;
+            if (include_cost_results) {
+                result.feature_costs.clear();
+                result.cost = _compute_feature_costs(p_current_pose_index, query_vector, &result.feature_costs);
+            }
+        }
+    }
     return std::move(result);
+}
+
+int32_t MMAnimationLibrary::find_pose_index(const String& p_animation, double p_time) const {
+    const int64_t dim_count = get_dim_count();
+    const int32_t anim_index = get_animation_list().find(StringName(p_animation));
+    if (dim_count <= 0 || anim_index < 0 || anim_index >= db_pose_offset.size()) {
+        return -1;
+    }
+    const int32_t first_pose = db_pose_offset[anim_index] / dim_count;
+    const int32_t end_pose = anim_index + 1 < db_pose_offset.size()
+        ? db_pose_offset[anim_index + 1] / dim_count
+        : motion_data.size() / dim_count;
+    const int32_t anim_pose_count = end_pose - first_pose;
+    if (anim_pose_count <= 0) {
+        return -1;
+    }
+    int32_t pose = static_cast<int32_t>(Math::round(p_time * get_sampling_rate()));
+    Ref<Animation> animation = get_animation(StringName(p_animation));
+    if (animation.is_valid() && animation->get_loop_mode() != Animation::LOOP_NONE) {
+        pose = Math::posmod(pose, anim_pose_count);
+    } else if (pose >= anim_pose_count) {
+        return -1;
+    }
+    return first_pose + MAX(pose, 0);
 }
 
 int64_t MMAnimationLibrary::get_dim_count() const {
@@ -363,6 +402,7 @@ MMQueryOutput MMAnimationLibrary::_search_kd_tree(const PackedFloat32Array& p_qu
 void MMAnimationLibrary::_bind_methods() {
     ClassDB::bind_method(D_METHOD("bake", "character"), &MMAnimationLibrary::bake);
     ClassDB::bind_method(D_METHOD("needs_baking"), &MMAnimationLibrary::needs_baking);
+    ClassDB::bind_method(D_METHOD("find_pose_index", "animation", "time"), &MMAnimationLibrary::find_pose_index);
     BINDER_PROPERTY_PARAMS(MMAnimationLibrary, Variant::ARRAY, features, PROPERTY_HINT_TYPE_STRING, UtilityFunctions::str(Variant::OBJECT) + '/' + UtilityFunctions::str(Variant::BASIS) + ":MMFeature");
     BINDER_PROPERTY_PARAMS(MMAnimationLibrary, Variant::FLOAT, sampling_rate);
     BINDER_PROPERTY_PARAMS(MMAnimationLibrary, Variant::BOOL, include_cost_results);

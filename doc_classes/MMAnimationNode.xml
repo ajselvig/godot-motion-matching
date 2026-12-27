@@ -9,6 +9,9 @@
 	<tutorials>
 	</tutorials>
 	<members>
+		<member name="facing_change_threshold" type="float" setter="set_facing_change_threshold" getter="get_facing_change_threshold" default="0.5">
+			A query runs at once, without waiting for [member query_frequency], when the character's facing turns faster than this many radians per second. Low values query every frame during any turn, which makes the animation switch clips constantly while turning; a sudden change of direction also exceeds [member velocity_change_threshold].
+		</member>
 		<member name="blending_enabled" type="bool" setter="set_blending_enabled" getter="get_blending_enabled" default="true">
 			Whether to enable blending between animations. If enabled, the node will blend between the selected animation and the previous animation based on the transition halflife.
 		</member>
@@ -18,10 +21,14 @@
 		<member name="query_frequency" type="float" setter="set_query_frequency" getter="get_query_frequency" default="2.0">
 			The frequency at which the motion matching query is performed. A higher value means more frequent queries, which can lead to smoother transitions but may increase CPU usage.
 		</member>
+		<member name="switch_cost_threshold" type="float" setter="set_switch_cost_threshold" getter="get_switch_cost_threshold" default="0.0">
+			How much lower (in query cost) another pose's cost must be before the node leaves the animation it is playing. Without it, near-ties make the node cross-fade between clips several times per second, which shows as jittery speed and foot sliding. Typical good matches cost well under [code]0.1[/code]; start around [code]0.3[/code]. [code]0[/code] always jumps to the best pose.
+		</member>
 		<member name="transition_halflife" type="float" setter="set_transition_halflife" getter="get_transition_halflife" default="0.1">
 			The halflife of the transition between animations. This value determines how quickly the node transitions between animations when a new animation is selected.
 		</member>
 		<member name="velocity_change_threshold" type="float" setter="set_velocity_change_threshold" getter="get_velocity_change_threshold" default="50.0">
+			A query runs at once, without waiting for [member query_frequency], when the target velocity changes faster than this (in m/s²), such as when the player changes direction.
 		</member>
 	</members>
 </class>

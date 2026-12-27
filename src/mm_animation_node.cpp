@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/animation_library.hpp>
 #include <godot_cpp/classes/animation_tree.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 #include <algorithm>
 
@@ -86,7 +87,15 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
         animation_library->db_anim_index.is_empty() || animation_library->db_time_index.is_empty(),
         PackedFloat32Array(),
         "Library not baked: " + library);
-    const MMQueryOutput query_output = animation_library->query(*query_input);
+    int32_t current_pose_index = -1;
+    if (has_current_animation && switch_cost_threshold > 0.f) {
+        const String current_name = _current_animation_info.name;
+        current_pose_index = animation_library->find_pose_index(current_name.substr(current_name.find("/") + 1), _current_animation_info.time);
+    }
+    const MMQueryOutput query_output = animation_library->query(*query_input, current_pose_index, switch_cost_threshold);
+    if (query_output.is_current_pose) {
+        return _update_current_animation(p_test_only);
+    }
 
     const bool is_same_animation = query_output.animation_match == _last_query_output.animation_match;
     const bool is_same_time = _time_distance(_current_animation_info, query_output.time_match, _current_animation_info.time) < QUERY_TIME_ERROR;
@@ -302,6 +311,8 @@ void MMAnimationNode::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "blending_enabled"), "set_blending_enabled", "get_blending_enabled");
 
     BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, transition_halflife);
+    BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, facing_change_threshold, PROPERTY_HINT_RANGE, "0.0,10.0,0.01,or_greater,suffix:rad/s");
+    BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, switch_cost_threshold, PROPERTY_HINT_RANGE, "0.0,5.0,0.01,or_greater");
 }
 
 Dictionary MMAnimationNode::_output_to_dict(const MMQueryOutput& output) {
@@ -321,7 +332,8 @@ bool MMAnimationNode::_should_force_query(const MMQueryInput* p_input, double p_
     const Vector3 velocity_change = (current_target_velocity - _prev_requested_velocity) / p_delta_time;
 
     const float current_facing = p_input->controller_transform.get_basis().get_euler().y;
-    const float facing_change = abs((current_facing - _prev_facing) / p_delta_time);
+    // Short way round: facing jumps between +PI and -PI when moving towards -Z.
+    const float facing_change = Math::abs(UtilityFunctions::wrapf(current_facing - _prev_facing, -Math_PI, Math_PI) / p_delta_time);
     return (velocity_change.length() > velocity_change_threshold) || (facing_change > facing_change_threshold);
 }
 

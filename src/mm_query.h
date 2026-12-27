@@ -15,6 +15,8 @@ using namespace godot;
 
 struct MMQueryOutput {
     int matched_pose_index = -1;
+    // The pose being played was kept: no other pose was better by the switch threshold.
+    bool is_current_pose = false;
     String animation_match;
     float time_match;
     float cost;

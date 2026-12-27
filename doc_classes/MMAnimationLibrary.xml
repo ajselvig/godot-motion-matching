@@ -17,6 +17,14 @@
 				Generates the pose database from the animations in this library, the same way the Motion Matching editor's Bake button does. [param character] must have its [member MMCharacter.skeleton] and [member MMCharacter.animation_tree] set, and the tree's [member AnimationMixer.root_motion_track] must point to the root bone. The library is not saved: call [method ResourceSaver.save] afterwards to keep the result.
 			</description>
 		</method>
+		<method name="find_pose_index" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="animation" type="String" />
+			<param index="1" name="time" type="float" />
+			<description>
+				Returns the index of the baked pose nearest [param time] in [param animation] (its name in this library, without the library prefix). Looping animations wrap. Returns [code]-1[/code] if the animation isn't baked, or [param time] is past its last baked pose.
+			</description>
+		</method>
 		<method name="needs_baking" qualifiers="const">
 			<return type="bool" />
 			<description>

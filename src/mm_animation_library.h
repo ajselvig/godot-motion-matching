@@ -26,7 +26,12 @@ public:
     // Script-facing bake: same as the editor's Bake button, using the character's skeleton and
     // AnimationTree. Does not save the library.
     void bake(MMCharacter* p_character);
-    MMQueryOutput query(const MMQueryInput& p_query_input);
+    // Finds the best pose for the query. With p_current_pose_index >= 0 (the pose being played),
+    // that pose is kept unless another one costs at least p_switch_threshold less.
+    MMQueryOutput query(const MMQueryInput& p_query_input, int32_t p_current_pose_index = -1, float p_switch_threshold = 0.f);
+    // Index of the baked pose nearest p_time in p_animation (a name in this library, without the
+    // "library/" prefix), or -1 if the animation isn't baked or p_time is past its baked poses.
+    int32_t find_pose_index(const String& p_animation, double p_time) const;
     int64_t get_dim_count() const;
     // Length of the part of p_animation that goes into the database (see end_margin).
     double get_baked_length(const Ref<Animation>& p_animation) const;
