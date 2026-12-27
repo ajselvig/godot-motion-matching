@@ -29,7 +29,8 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
     }
     double time = p_playback_info[0];
     double delta_time = p_playback_info[1];
-    if (_current_animation_info.loop_carry > 0.0) {
+    const bool is_wrapping = _current_animation_info.loop_carry > 0.0;
+    if (is_wrapping) {
         // Play the part of the last frame that went past the loop end, from the loop start.
         time += _current_animation_info.loop_carry;
         delta_time += _current_animation_info.loop_carry;
@@ -50,7 +51,9 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
     constexpr double LOOP_END_MARGIN = 1e-4;
     const double loop_end = _current_animation_info.length - LOOP_END_MARGIN;
     const double prev_time = time - delta_time;
-    if (_current_animation_info.loop && loop_end > 0.0 && delta_time > 0.0 &&
+    // Not again on the frame that plays the carry: its previous time is the deferred end itself,
+    // which rounding can leave just below loop_end, deferring the wrap forever.
+    if (!is_wrapping && _current_animation_info.loop && loop_end > 0.0 && delta_time > 0.0 &&
         time > loop_end && prev_time < loop_end && prev_time >= 0.0) {
         _current_animation_info.loop_carry = time - loop_end;
         _current_animation_info.time = loop_end;
