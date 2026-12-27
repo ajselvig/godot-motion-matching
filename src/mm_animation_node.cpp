@@ -9,6 +9,8 @@
 #include <godot_cpp/classes/animation_tree.hpp>
 #include <godot_cpp/classes/engine.hpp>
 
+#include <algorithm>
+
 // Only play the matched animation if the matched time position
 // is QUERY_TIME_ERROR away from the current time
 constexpr float QUERY_TIME_ERROR = 0.05;
@@ -32,7 +34,20 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
     _current_animation_info.is_external_seeking = p_playback_info[5] > 0.5;
     // Looping clips (walk / run cycles) keep cycling; only one-shot clips end and force a query.
     // Otherwise every cycle ends in a cross-fade of the clip with itself.
-    _wrap_time(_current_animation_info);
+    // The mixer can't wrap root motion for extension nodes (see _blend_info()), so a looping clip
+    // that would wrap during this frame first plays up to just before its end, and wraps on the
+    // next frame. That keeps the end of the cycle's root motion. Sampling exactly at the end would
+    // read the first frame of a looping clip, hence the small margin.
+    constexpr double LOOP_END_MARGIN = 1e-4;
+    const double loop_end = _current_animation_info.length - LOOP_END_MARGIN;
+    const double prev_time = time - delta_time;
+    if (_current_animation_info.loop && loop_end > 0.0 && delta_time > 0.0 &&
+        time > loop_end && prev_time < loop_end && prev_time >= 0.0) {
+        _current_animation_info.time = loop_end;
+        _current_animation_info.delta = loop_end - prev_time;
+    } else {
+        _wrap_time(_current_animation_info);
+    }
 
     const bool has_ended = !_current_animation_info.loop && _current_animation_info.time >= _current_animation_info.length;
 
@@ -107,6 +122,16 @@ void MMAnimationNode::_start_transition(const StringName p_animation, float p_ti
     _current_animation_info.weight = blending_enabled ? 0.f : 1.f;
 }
 
+void MMAnimationNode::_blend_info(const AnimationInfo& p_info, real_t p_weight) {
+    double delta = p_info.delta;
+    if (p_info.loop && delta > 0.0 && p_info.time - delta < 0.0) {
+        // Root motion is taken from the clip's start up to time; the part of the frame before the
+        // wrap was already played up to the clip's end (see _process_animation_node()).
+        delta = p_info.time;
+    }
+    blend_animation(p_info.name, p_info.time, delta, p_info.seeked, p_info.is_external_seeking, p_weight);
+}
+
 void MMAnimationNode::_wrap_time(AnimationInfo& p_info) {
     if (p_info.length <= 0.0) {
         return;
@@ -137,7 +162,6 @@ PackedFloat32Array MMAnimationNode::_update_current_animation(bool p_test_only) 
         transition_halflife,
         (real_t)_current_animation_info.delta);
 
-    int pop_count = 0;
     for (AnimationInfo& prev_info : _prev_animation_queue) {
         Spring::_simple_spring_damper_exact(
             prev_info.weight,
@@ -145,14 +169,17 @@ PackedFloat32Array MMAnimationNode::_update_current_animation(bool p_test_only) 
             0.f,
             transition_halflife,
             _current_animation_info.delta);
-        if (prev_info.weight <= SMALL_NUMBER) {
-            pop_count++;
-        }
     }
 
-    for (int i = 0; i < pop_count; i++) {
-        _prev_animation_queue.pop_back();
-    }
+    // Drop faded-out animations wherever they are in the queue. A quick second transition can
+    // push an animation that never blended in (weight 0) to the front, so removing only from
+    // the back is not enough.
+    _prev_animation_queue.erase(
+        std::remove_if(
+            _prev_animation_queue.begin(),
+            _prev_animation_queue.end(),
+            [](const AnimationInfo& p_info) { return p_info.weight <= SMALL_NUMBER; }),
+        _prev_animation_queue.end());
 
     // Normalized blend weights in the queue
     const float inv_blend = 1.f - _current_animation_info.weight;
@@ -161,27 +188,18 @@ PackedFloat32Array MMAnimationNode::_update_current_animation(bool p_test_only) 
         prev_blend_total += prev_info.weight;
     }
 
-    for (AnimationInfo& prev_info : _prev_animation_queue) {
-        prev_info.weight *= inv_blend / prev_blend_total;
+    // Guard the division: a zero total would turn every weight (and the root motion) into NaN.
+    if (prev_blend_total > SMALL_NUMBER) {
+        for (AnimationInfo& prev_info : _prev_animation_queue) {
+            prev_info.weight *= inv_blend / prev_blend_total;
+        }
     }
 
     if (!p_test_only) {
-        for (AnimationInfo& prev_info : _prev_animation_queue) {
-            blend_animation(
-                prev_info.name,
-                prev_info.time,
-                prev_info.delta,
-                prev_info.seeked,
-                prev_info.is_external_seeking,
-                prev_info.weight);
+        for (const AnimationInfo& prev_info : _prev_animation_queue) {
+            _blend_info(prev_info, prev_info.weight);
         }
-        blend_animation(
-            _current_animation_info.name,
-            _current_animation_info.time,
-            _current_animation_info.delta,
-            _current_animation_info.seeked,
-            _current_animation_info.is_external_seeking,
-            _current_animation_info.weight);
+        _blend_info(_current_animation_info, _current_animation_info.weight);
     }
 
     PackedFloat32Array result;

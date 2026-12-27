@@ -58,6 +58,10 @@ private:
     // Distance between two times of a clip, the short way round for looping clips.
     static double _time_distance(const AnimationInfo& p_info, double p_a, double p_b);
     PackedFloat32Array _update_current_animation(bool p_test_only);
+    // blend_animation() for p_info, keeping a looping clip's previous time at or after its start.
+    // Extension nodes can't give the mixer a clip's start/end (they stay 0), and the mixer's own
+    // root motion loop wrap then computes fposmod(x, 0) = NaN.
+    void _blend_info(const AnimationInfo& p_info, real_t p_weight);
 
     MMQueryOutput _last_query_output;
     float _time_since_last_query{0.f};
