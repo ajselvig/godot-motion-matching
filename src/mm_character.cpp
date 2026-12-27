@@ -295,9 +295,18 @@ void MMCharacter::_apply_root_motion() {
     const Quaternion rotation = (skeleton->get_quaternion() * animation_tree->get_root_motion_rotation()).normalized();
     skeleton->set_basis(Basis(rotation, _skeleton_scale));
 
-    const Vector3 movement_delta = (animation_tree->get_root_motion_rotation_accumulator().inverse() *
-                                    rotation)
-                                       .xform(animation_tree->get_root_motion_position());
+    Vector3 movement_delta;
+    if (animation_tree->is_root_motion_local()) {
+        // Already relative to the root bone's facing, clip by clip, before blending.
+        movement_delta = rotation.xform(animation_tree->get_root_motion_position());
+    } else {
+        // World-space deltas of every blended clip, made relative to their blended root rotation.
+        // Clips whose roots face different ways cancel each other out during a cross-fade (a turn
+        // or pivot clip blending with a straight one), so root_motion_local is recommended.
+        movement_delta = (animation_tree->get_root_motion_rotation_accumulator().inverse() *
+                          rotation)
+                             .xform(animation_tree->get_root_motion_position());
+    }
 
     skeleton->set_global_position(skeleton->get_global_position() + movement_delta);
 }

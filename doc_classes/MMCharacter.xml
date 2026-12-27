@@ -30,6 +30,7 @@
 	</methods>
 	<members>
 		<member name="animation_tree" type="AnimationTree" setter="set_animation_tree" getter="get_animation_tree">
+			The [AnimationTree] that plays the motion matching node. Its root motion moves the character. Turn on [member AnimationMixer.root_motion_local]: otherwise the root motion of clips whose roots face different ways cancels out while they cross-fade, and the character slows down or stalls at most transitions between turning and straight clips.
 		</member>
 		<member name="check_environment" type="bool" setter="set_check_environment" getter="get_check_environment" default="true">
 			Used to enable or disable environmental checks along the character's trajectory. When enabled, trajectory generation will also consider collisions and gravity.
