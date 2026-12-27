@@ -20,6 +20,8 @@ public:
     // How much cheaper (in query cost) another pose must be before the node leaves the clip it is
     // playing. 0 always jumps to the best pose.
     GETSET(float, switch_cost_threshold, 0.0f)
+    // Seconds around the playing clip's time whose poses are not candidates (see MMQueryOptions).
+    GETSET(float, same_clip_window, 0.0f)
 
     bool blending_enabled{true};
     bool get_blending_enabled() const;

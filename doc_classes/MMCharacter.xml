@@ -38,6 +38,9 @@
 		<member name="emit_result_signal" type="bool" setter="set_emit_result_signal" getter="get_emit_result_signal" default="false">
 			When enabled, the [signal on_query_result] signal will be emitted when a query is made. This signal will contain the result of the query. May increase performance overhead.
 		</member>
+		<member name="excluded_animations" type="PackedStringArray" setter="set_excluded_animations" getter="get_excluded_animations" default="PackedStringArray()">
+			Animations the search must not pick, as name patterns with [code]*[/code] and [code]?[/code] matched against the names in the library (such as [code]"Sprint_*"[/code]). Controllers can set it every frame to restrict the search to the requested gait, for example to play sprint clips only while a sprint input is held. When the animation being played becomes excluded, the next query leaves it.
+		</member>
 		<member name="facing_halflife" type="float" setter="set_facing_halflife" getter="get_facing_halflife" default="0.0">
 			Time for the predicted facing to close half the gap between where the character faces now and its direction of travel (or [member strafe_facing]). Higher values predict slower, wider turns. With [code]0[/code] the trajectory faces the new direction instantly, which turn animations can't match. While standing still, the facing is kept.
 		</member>

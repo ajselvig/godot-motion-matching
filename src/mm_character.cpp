@@ -272,6 +272,7 @@ void MMCharacter::_fill_query_input(MMQueryInput& input) {
     input.controller_transform = get_global_transform();
     input.character_transform = skeleton->get_global_transform();
     input.skeleton_state = _skeleton_state;
+    input.excluded_animations = excluded_animations;
     input.on_query_result = std::bind(&MMCharacter::_on_query_result, this, std::placeholders::_1);
 }
 
@@ -394,6 +395,7 @@ void MMCharacter::_bind_methods() {
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::BOOL, is_strafing);
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::FLOAT, strafe_facing, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE);
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::VECTOR3, target_velocity, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE);
+    BINDER_PROPERTY_PARAMS(MMCharacter, Variant::PACKED_STRING_ARRAY, excluded_animations);
 
     ADD_GROUP("Trajectory", "");
     BINDER_PROPERTY_PARAMS(MMCharacter, Variant::BOOL, check_environment);

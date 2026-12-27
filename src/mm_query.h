@@ -24,6 +24,19 @@ struct MMQueryOutput {
     Dictionary feature_costs;
 };
 
+// How a query treats the animation being played.
+struct MMQueryOptions {
+    // Name of the playing animation in the library (without the "library/" prefix); empty if none.
+    String current_animation;
+    double current_time = 0.0;
+    // The playing pose is kept unless the best other pose costs at least this much less.
+    float switch_threshold = 0.f;
+    // Poses of the playing animation within this many seconds of current_time are not candidates:
+    // jumping a little within the same clip is never better than continuing it, and searching them
+    // lets the search keep restarting one clip, never finishing a step.
+    double same_clip_window = 0.0;
+};
+
 class MMQueryInput : public RefCounted {
     GDCLASS(MMQueryInput, RefCounted);
 
@@ -37,6 +50,8 @@ public:
     std::vector<MMTrajectoryPoint> trajectory;
     std::vector<MMTrajectoryPoint> trajectory_history;
     SkeletonState skeleton_state;
+    // Animations the search must not pick: name patterns with * and ? (see MMCharacter).
+    PackedStringArray excluded_animations;
     std::function<void(const MMQueryOutput&)> on_query_result;
 
     bool is_valid() const {

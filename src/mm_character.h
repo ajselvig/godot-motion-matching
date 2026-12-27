@@ -82,6 +82,10 @@ public:
     GETSET(bool, is_strafing, false);
     GETSET(float, strafe_facing, 0.f);
     GETSET(Vector3, target_velocity);
+    // Animations the search must not pick, as name patterns with * and ? (such as "Sprint_*").
+    // Controllers set this to restrict the gait, for example to keep sprint clips for a sprint
+    // input. The animation being played is left as soon as it is excluded.
+    GETSET(PackedStringArray, excluded_animations);
 
     // Motion Matching
     GETSET(Skeleton3D*, skeleton);

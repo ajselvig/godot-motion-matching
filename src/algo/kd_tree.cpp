@@ -19,10 +19,11 @@ KDTree::~KDTree() = default;
 int KDTree::search_nn(
     const float* pose_data,
     const float* query,
-    const std::vector<float>& dimension_weigths) const {
+    const std::vector<float>& dimension_weigths,
+    const std::vector<uint8_t>* p_excluded) const {
     float best_distance_squared = std::numeric_limits<float>::max();
     int best_index = -1;
-    _search_nn_recursive(pose_data, query, dimension_weigths, _root.get(), best_distance_squared, best_index, 0);
+    _search_nn_recursive(pose_data, query, dimension_weigths, p_excluded, _root.get(), best_distance_squared, best_index, 0);
     return best_index;
 }
 
@@ -85,6 +86,7 @@ void KDTree::_search_nn_recursive(
     const float* pose_data,
     const float* query,
     const std::vector<float>& dimension_weigths,
+    const std::vector<uint8_t>* p_excluded,
     const TreeNode* node,
     float& best_distance_squared,
     int& best_index,
@@ -100,7 +102,8 @@ void KDTree::_search_nn_recursive(
         dist_squared += diff * diff * dimension_weigths[i];
     }
 
-    if (dist_squared < best_distance_squared) {
+    const bool is_excluded = p_excluded && node->index < static_cast<int>(p_excluded->size()) && (*p_excluded)[node->index];
+    if (!is_excluded && dist_squared < best_distance_squared) {
         best_distance_squared = dist_squared;
         best_index = node->index;
     }
@@ -113,6 +116,7 @@ void KDTree::_search_nn_recursive(
         pose_data,
         query,
         dimension_weigths,
+        p_excluded,
         near_child,
         best_distance_squared,
         best_index,
@@ -123,6 +127,7 @@ void KDTree::_search_nn_recursive(
             pose_data,
             query,
             dimension_weigths,
+            p_excluded,
             far_child,
             best_distance_squared,
             best_index,

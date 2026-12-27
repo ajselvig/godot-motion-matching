@@ -3,6 +3,7 @@
 #include "godot_cpp/variant/packed_float32_array.hpp"
 #include "godot_cpp/variant/packed_int32_array.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -16,7 +17,9 @@ public:
     KDTree(int point_count);
     ~KDTree();
 
-    int search_nn(const float* pose_data, const float* query, const std::vector<float>& dimension_weigths) const;
+    // Index of the pose nearest the query, or -1 if there is none. Poses whose p_excluded entry
+    // is non-zero are skipped (they still guide the traversal).
+    int search_nn(const float* pose_data, const float* query, const std::vector<float>& dimension_weigths, const std::vector<uint8_t>* p_excluded = nullptr) const;
     std::vector<int> search_knn(const float* pose_data,
                                 const float* query,
                                 const std::vector<float>& dimension_weigths,
@@ -36,7 +39,7 @@ private:
     void _build_tree(const float* data, int point_dimension, int point_count);
     std::unique_ptr<TreeNode> _build_tree_recursive(const float* data, int* indices, int npoints, int current_depth);
 
-    void _search_nn_recursive(const float* pose_data, const float* query, const std::vector<float>& dimension_weigths, const TreeNode* node, float& best_distance, int& best_index, int depth) const;
+    void _search_nn_recursive(const float* pose_data, const float* query, const std::vector<float>& dimension_weigths, const std::vector<uint8_t>* p_excluded, const TreeNode* node, float& best_distance, int& best_index, int depth) const;
 
     void _get_node_indices_recursive(const TreeNode* node, PackedInt32Array& indices) const;
 

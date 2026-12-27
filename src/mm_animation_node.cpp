@@ -96,13 +96,16 @@ PackedFloat32Array MMAnimationNode::_process_animation_node(const PackedFloat64A
         animation_library->db_anim_index.is_empty() || animation_library->db_time_index.is_empty(),
         PackedFloat32Array(),
         "Library not baked: " + library);
-    int32_t current_pose_index = -1;
-    if (has_current_animation && switch_cost_threshold > 0.f) {
+    MMQueryOptions options;
+    if (has_current_animation) {
         const String current_name = _current_animation_info.name;
-        current_pose_index = animation_library->find_pose_index(current_name.substr(current_name.find("/") + 1), _current_animation_info.time);
+        options.current_animation = current_name.substr(current_name.find("/") + 1);
+        options.current_time = _current_animation_info.time;
+        options.switch_threshold = switch_cost_threshold;
+        options.same_clip_window = same_clip_window;
     }
-    const MMQueryOutput query_output = animation_library->query(*query_input, current_pose_index, switch_cost_threshold);
-    if (query_output.is_current_pose) {
+    const MMQueryOutput query_output = animation_library->query(*query_input, options);
+    if (query_output.is_current_pose || query_output.animation_match.is_empty()) {
         return _update_current_animation(p_test_only);
     }
 
@@ -323,6 +326,7 @@ void MMAnimationNode::_bind_methods() {
     BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, transition_halflife);
     BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, facing_change_threshold, PROPERTY_HINT_RANGE, "0.0,10.0,0.01,or_greater,suffix:rad/s");
     BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, switch_cost_threshold, PROPERTY_HINT_RANGE, "0.0,5.0,0.01,or_greater");
+    BINDER_PROPERTY_PARAMS(MMAnimationNode, Variant::FLOAT, same_clip_window, PROPERTY_HINT_RANGE, "0.0,2.0,0.01,or_greater,suffix:s");
 }
 
 Dictionary MMAnimationNode::_output_to_dict(const MMQueryOutput& output) {

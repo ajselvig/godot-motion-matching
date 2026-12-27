@@ -108,6 +108,7 @@ void MMAnimationLibrary::bake_data(const MMCharacter* p_character, const Animati
     schema_hash = compute_features_hash();
 
     _kd_tree = std::make_unique<KDTree>(motion_data.ptr(), dim_count, ((int32_t)motion_data.size()) / dim_count);
+    _mask.clear();
     node_indices = PackedInt32Array(_kd_tree->get_node_indices());
 }
 
@@ -118,7 +119,7 @@ void MMAnimationLibrary::bake(MMCharacter* p_character) {
     bake_data(p_character, p_character->get_animation_mixer(), p_character->get_skeleton());
 }
 
-MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input, int32_t p_current_pose_index, float p_switch_threshold) {
+MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input, const MMQueryOptions& p_options) {
     PackedFloat32Array query_vector = PackedFloat32Array();
     for (int64_t feature_index = 0; feature_index < features.size(); feature_index++) {
         const MMFeature* feature = Object::cast_to<MMFeature>(features[feature_index]);
@@ -130,24 +131,92 @@ MMQueryOutput MMAnimationLibrary::query(const MMQueryInput& p_query_input, int32
         query_vector.append_array(feature_data);
     }
 
-    MMQueryOutput result;
-    result = _search_kd_tree(query_vector);
-
     const int32_t pose_count = query_vector.is_empty() ? 0 : motion_data.size() / query_vector.size();
-    if (p_current_pose_index >= 0 && p_current_pose_index < pose_count && p_current_pose_index != result.matched_pose_index) {
+    const std::vector<uint8_t>* excluded = nullptr;
+    if (!p_query_input.excluded_animations.is_empty()) {
+        excluded = &_get_exclusion_mask(p_query_input.excluded_animations);
+    }
+
+    // The playing pose, unless its animation is excluded: then the search must leave it.
+    int32_t current_pose = -1;
+    if (!p_options.current_animation.is_empty()) {
+        current_pose = find_pose_index(p_options.current_animation, p_options.current_time);
+        if (current_pose >= pose_count || (current_pose >= 0 && excluded && (*excluded)[current_pose])) {
+            current_pose = -1;
+        }
+    }
+
+    std::vector<uint8_t> window_mask;
+    if (p_options.same_clip_window > 0.0 && !p_options.current_animation.is_empty()) {
+        const int32_t anim_index = get_animation_list().find(StringName(p_options.current_animation));
+        if (anim_index >= 0) {
+            window_mask = excluded ? *excluded : std::vector<uint8_t>(pose_count, 0);
+            Ref<Animation> animation = get_animation(StringName(p_options.current_animation));
+            const bool loops = animation.is_valid() && animation->get_loop_mode() != Animation::LOOP_NONE;
+            const double length = animation.is_valid() ? animation->get_length() : 0.0;
+            const int64_t dim_count = query_vector.size();
+            const int32_t first = db_pose_offset[anim_index] / dim_count;
+            const int32_t end = anim_index + 1 < db_pose_offset.size() ? db_pose_offset[anim_index + 1] / dim_count : pose_count;
+            for (int32_t pose = first; pose < end && pose < pose_count; pose++) {
+                double distance = Math::abs(db_time_index[pose] - p_options.current_time);
+                if (loops && length > 0.0) {
+                    distance = MIN(distance, length - distance);
+                }
+                if (distance < p_options.same_clip_window) {
+                    window_mask[pose] = 1;
+                }
+            }
+            excluded = &window_mask;
+        }
+    }
+
+    MMQueryOutput result = _search_kd_tree(query_vector, excluded);
+    if (current_pose < 0) {
+        return result;
+    }
+    if (result.matched_pose_index < 0) {
+        result.is_current_pose = true;
+        return result;
+    }
+    if (current_pose != result.matched_pose_index) {
         // Prefer continuing what is playing: switching costs a cross-fade, and near-ties make the
         // search flicker between clips several times per second.
         const float best_cost = _compute_feature_costs(result.matched_pose_index, query_vector, nullptr);
-        const float current_cost = _compute_feature_costs(p_current_pose_index, query_vector, nullptr);
-        if (current_cost - best_cost < p_switch_threshold) {
+        const float current_cost = _compute_feature_costs(current_pose, query_vector, nullptr);
+        if (current_cost - best_cost < p_options.switch_threshold) {
             result.is_current_pose = true;
             if (include_cost_results) {
                 result.feature_costs.clear();
-                result.cost = _compute_feature_costs(p_current_pose_index, query_vector, &result.feature_costs);
+                result.cost = _compute_feature_costs(current_pose, query_vector, &result.feature_costs);
             }
         }
     }
-    return std::move(result);
+    return result;
+}
+
+const std::vector<uint8_t>& MMAnimationLibrary::_get_exclusion_mask(const PackedStringArray& p_patterns) {
+    const size_t pose_count = db_anim_index.size();
+    if (_mask.size() == pose_count && _mask_patterns == p_patterns) {
+        return _mask;
+    }
+    _mask_patterns = p_patterns;
+    const TypedArray<StringName> animation_list = get_animation_list();
+    std::vector<uint8_t> excluded_animation(animation_list.size(), 0);
+    for (int64_t anim_index = 0; anim_index < animation_list.size(); anim_index++) {
+        const String name = animation_list[anim_index];
+        for (const String& pattern : p_patterns) {
+            if (name.match(pattern)) {
+                excluded_animation[anim_index] = 1;
+                break;
+            }
+        }
+    }
+    _mask.assign(pose_count, 0);
+    for (size_t pose = 0; pose < pose_count; pose++) {
+        const int32_t anim_index = db_anim_index[pose];
+        _mask[pose] = anim_index >= 0 && anim_index < static_cast<int32_t>(excluded_animation.size()) ? excluded_animation[anim_index] : 0;
+    }
+    return _mask;
 }
 
 int32_t MMAnimationLibrary::find_pose_index(const String& p_animation, double p_time) const {
@@ -349,7 +418,7 @@ MMQueryOutput MMAnimationLibrary::_search_naive(const PackedFloat32Array& p_quer
     return result;
 }
 
-MMQueryOutput MMAnimationLibrary::_search_kd_tree(const PackedFloat32Array& p_query) {
+MMQueryOutput MMAnimationLibrary::_search_kd_tree(const PackedFloat32Array& p_query, const std::vector<uint8_t>* p_excluded) {
     if (!_kd_tree) {
         int32_t dim_count = p_query.size();
         _kd_tree = std::make_unique<KDTree>(dim_count);
@@ -371,9 +440,13 @@ MMQueryOutput MMAnimationLibrary::_search_kd_tree(const PackedFloat32Array& p_qu
     int best_pose_index = _kd_tree->search_nn(
         motion_data.ptr(),
         p_query.ptr(),
-        dimension_weights);
+        dimension_weights,
+        p_excluded);
 
     MMQueryOutput result;
+    if (best_pose_index < 0) {
+        return result;
+    }
     String library_name = get_path().get_file().get_basename() + "/";
     if (library_name.is_empty()) {
         library_name = get_name() + "/";
