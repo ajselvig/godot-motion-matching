@@ -28,12 +28,12 @@ void MMMixSynchronizer::_correct_rotation(MMCharacter* p_controller, Node3D* p_c
     if (rotation_correction_halflife <= 0.f || p_delta_time <= 0.f) {
         return;
     }
-    // The controller faces its direction of travel (or strafe_facing) and keeps its facing when
-    // standing still, so only correct while moving or strafing.
+    // Only while moving: turning a standing character in place would slide its feet, so turns on
+    // the spot are left to the animations.
     const Vector3 up = p_controller->get_up_direction();
     const Vector3 velocity = p_controller->get_velocity();
     const bool is_moving = (velocity - velocity.dot(up) * up).length() > 0.5f;
-    if (!is_moving && !p_controller->get_is_strafing()) {
+    if (!is_moving) {
         return;
     }
 

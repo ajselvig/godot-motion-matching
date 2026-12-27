@@ -12,7 +12,7 @@
 			The amount of root motion to apply to the character. A value of 0 means the character will follow its trajectory exactly, while a value of 1 means the character will follow the root motion exactly. Values between 0 and 1 will blend between the two.
 		</member>
 		<member name="rotation_correction_halflife" type="float" setter="set_rotation_correction_halflife" getter="get_rotation_correction_halflife" default="0.0">
-			Turns the character towards the controller's facing (its direction of travel, or [member MMCharacter.strafe_facing]) while it moves or strafes, closing half of the gap every [member rotation_correction_halflife] seconds. This fixes small heading errors that no animation in the database corrects. [code]0[/code] disables the correction.
+			Turns the character towards the controller's facing (its direction of travel, or [member MMCharacter.strafe_facing]) while it moves, closing half of the gap every [member rotation_correction_halflife] seconds. This fixes small heading errors that no animation in the database corrects. [code]0[/code] disables the correction.
 		</member>
 		<member name="rotation_correction_max_angle" type="float" setter="set_rotation_correction_max_angle" getter="get_rotation_correction_max_angle" default="60.0">
 			Heading errors larger than this many degrees are not corrected and are left to the animations, since turn and pivot clips may turn the other way round.
