@@ -144,6 +144,7 @@ private:
     // Skeleton State
     SkeletonState _skeleton_state;
     int32_t _root_bone_idx{-1};
+    Vector3 _skeleton_scale{1.0f, 1.0f, 1.0f};
 
     // Motion Matching parameters
     List<StringName> _mm_input_params;

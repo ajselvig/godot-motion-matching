@@ -35,7 +35,9 @@ void MMCharacter::_update_character(float delta_t) {
 
     // Face the direction of travel (or strafe_facing). Standing still keeps the current facing:
     // the direction of a zero velocity is meaningless.
-    set_rotation(Vector3(0.0f, _get_desired_facing(new_velocity, get_rotation().y), 0.0f));
+    // A fresh basis rather than set_rotation(), which keeps the scale read back from the previous
+    // basis and lets rounding error build up.
+    set_basis(Basis(Vector3(0.0f, 1.0f, 0.0f), _get_desired_facing(new_velocity, get_rotation().y)));
     move_and_slide();
 }
 
@@ -286,11 +288,15 @@ void MMCharacter::_update_query() {
 }
 
 void MMCharacter::_apply_root_motion() {
-    skeleton->set_quaternion(
-        skeleton->get_quaternion() * animation_tree->get_root_motion_rotation());
+    // Rebuild the basis from a normalized rotation and the scale the skeleton started with.
+    // set_quaternion() keeps whatever scale the basis has drifted to, and the blended root motion
+    // rotation isn't exactly unit length: over a few minutes the basis stops being a rotation and
+    // every conversion of it to a quaternion fails.
+    const Quaternion rotation = (skeleton->get_quaternion() * animation_tree->get_root_motion_rotation()).normalized();
+    skeleton->set_basis(Basis(rotation, _skeleton_scale));
 
     const Vector3 movement_delta = (animation_tree->get_root_motion_rotation_accumulator().inverse() *
-                                    skeleton->get_quaternion())
+                                    rotation)
                                        .xform(animation_tree->get_root_motion_position());
 
     skeleton->set_global_position(skeleton->get_global_position() + movement_delta);
@@ -446,6 +452,7 @@ void MMCharacter::_notification(int p_what) {
 
             skeleton->set_as_top_level(true);
             skeleton->reset_bone_poses();
+            _skeleton_scale = skeleton->get_scale();
 
             _skeleton_state = SkeletonState(skeleton);
             _reset_skeleton_state();
